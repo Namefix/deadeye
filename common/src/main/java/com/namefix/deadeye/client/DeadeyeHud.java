@@ -85,17 +85,14 @@ public class DeadeyeHud {
 	}
 
 	public static void renderTargetMarks(GuiGraphics guiGraphics, float delta) {
-		final float partialTick = TickManager.getGameTimeDeltaPartialTick(Minecraft.getInstance(), false);
-		final int guiWidth = guiGraphics.guiWidth();
-		final int guiHeight = guiGraphics.guiHeight();
 		List<DeadeyeTargetData> targetsSnapshot = List.copyOf(DeadeyeClient.DEADEYE_STATE.targets);
 		targetsSnapshot.forEach((mark) -> {
 			mark.incrementRenderTicks();
 			float deltaRenderTicks = mark.getRenderTicks() * TickManager.getRealtimeDeltaTicks(Minecraft.getInstance()) * 2f;
 
 			float markSize = 5f*DeadeyeConfig.Client.targetMarkSize;
-			Vec2 markPos = ClientUtils.worldToScreen(mark.getMarkPosition(partialTick), partialTick, guiWidth, guiHeight);
-			if(!ClientUtils.isOnScreen(markPos, guiWidth, guiHeight)) return;
+			Vec2 markPos = ClientUtils.getMarkScreenPosition(mark, delta);
+			if(!ClientUtils.isOnScreen(markPos)) return;
 
 			float t = Math.min(deltaRenderTicks / 10f, 1f);
 			guiGraphics.setColor(1f - 0.22f * t, 1f - 0.91f * t, 1f - 0.91f * t, 1.0f);

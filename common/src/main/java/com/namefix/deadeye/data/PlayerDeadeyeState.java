@@ -13,6 +13,7 @@ public class PlayerDeadeyeState {
 	}
 
 	public Phase phase = Phase.IDLE;
+	public long lastDrainNanos = System.nanoTime();
 	public List<DeadeyeTargetData> targets = new ArrayList<>();
 	public ItemStack markItem;
 }

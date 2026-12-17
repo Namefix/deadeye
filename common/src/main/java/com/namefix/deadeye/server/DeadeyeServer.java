@@ -21,12 +21,15 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 public class DeadeyeServer {
+	public static BooleanSupplier isGamePaused = () -> false;
 	public static Map<Player, PlayerDeadeyeState> DeadeyeStates = new HashMap<>();
 	private static final Map<UUID, Deque<Vec3>> POINTBLANK_PENDING_SHOT_MARKS = new HashMap<>();
 	public static float PREVIOUS_TICK_RATE = -1.0f;
@@ -39,18 +42,9 @@ public class DeadeyeServer {
 			Map.Entry<Player, PlayerDeadeyeState> entry = iterator.next();
 			ServerPlayer player = (ServerPlayer) entry.getKey();
 			PlayerDeadeyeState state = entry.getValue();
-			PlayerSavedData data = StateManager.getPlayerState(player);
 
 			if(state.phase != Phase.SHOOTING) {
 				PlayerSavedData.addDeadeyeXP(player, 0.02f);
-				PlayerSavedData.subDeadeyeTotal(player, data.deadeyeConsumeRate);
-				if(data.deadeyeMeter == 0 && data.deadeyeCore == 0) {
-					if(state.phase == Phase.MARKED) {
-						updatePlayerPhase(player, Phase.SHOOTING);
-					} else {
-						toRemove.add(player);
-					}
-				}
 			} else {
 				if(state.markItem != null) {
 					AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(state, player, state.markItem);
@@ -78,6 +72,36 @@ public class DeadeyeServer {
 		}
 	}
 
+	private static void scheduleDrain(ServerPlayer player, PlayerDeadeyeState state) {
+		CompletableFuture.delayedExecutor(PlayerSavedData.DRAIN_INTERVAL_MS, TimeUnit.MILLISECONDS, player.server).execute(() -> {
+			if(!player.server.isRunning() || DeadeyeStates.get(player) != state || state.phase == Phase.SHOOTING) return;
+
+			if(applyElapsedDrain(player)) {
+				if(state.phase == Phase.MARKED) updatePlayerPhase(player, Phase.SHOOTING);
+				else disableDeadeye(player);
+			} else {
+				scheduleDrain(player, state);
+			}
+		});
+	}
+
+	public static boolean applyElapsedDrain(ServerPlayer player) {
+		PlayerDeadeyeState state = DeadeyeStates.get(player);
+		if(state == null || state.phase == Phase.SHOOTING) return false;
+
+		long now = System.nanoTime();
+		long elapsed = now - state.lastDrainNanos;
+		state.lastDrainNanos = now;
+		if(isGamePaused.getAsBoolean()) return false;
+
+		PlayerSavedData data = StateManager.getPlayerState(player);
+		if(data.deadeyeConsumeRate > 0 && data.deadeyeMeter + data.deadeyeCore > 0) {
+			data.drainDeadeye(elapsed);
+			updatePlayerMeterData(player, data);
+		}
+		return data.deadeyeMeter == 0 && data.deadeyeCore == 0;
+	}
+
 	public static void onPlayerJoin(ServerPlayer serverPlayer) {
 		PlayerSavedData data = StateManager.getPlayerState(serverPlayer);
 
@@ -89,6 +113,7 @@ public class DeadeyeServer {
 	}
 
 	public static void onPlayerQuit(ServerPlayer serverPlayer) {
+		applyElapsedDrain(serverPlayer);
 		DeadeyeStates.remove(serverPlayer);
 		POINTBLANK_PENDING_SHOT_MARKS.remove(serverPlayer.getUUID());
 		if(DeadeyeStates.isEmpty()) disableDeadeye(serverPlayer);
@@ -129,6 +154,7 @@ public class DeadeyeServer {
 	public static void disableDeadeye(Player player) {
 		PlayerDeadeyeState state = DeadeyeStates.get(player);
 		if(state != null) {
+			applyElapsedDrain((ServerPlayer) player);
 			AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(state, player, player.getMainHandItem());
 			if(interaction != null) {
 				interaction.onExitDeadeye();
@@ -193,14 +219,16 @@ public class DeadeyeServer {
 
 		var level = player.level();
 		POINTBLANK_PENDING_SHOT_MARKS.remove(player.getUUID());
-		DeadeyeStates.put(player, new PlayerDeadeyeState());
+		PlayerDeadeyeState state = new PlayerDeadeyeState();
+		DeadeyeStates.put(player, state);
+		scheduleDrain((ServerPlayer) player, state);
 
 		if(ServerUtils.canModifyTickRate(level.getServer())) {
 			if(DeadeyeStates.size() == 1) PREVIOUS_TICK_RATE = TickManager.getTickRate(level);
 			TickManager.setTickRate(level, DeadeyeConfig.Server.deadeyeTickRate);
 		}
 
-		AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(DeadeyeStates.get(player), player, player.getMainHandItem());
+		AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(state, player, player.getMainHandItem());
 		if(interaction != null) {
 			interaction.onEnterDeadeye();
 		}
@@ -214,6 +242,7 @@ public class DeadeyeServer {
 	public static void updatePlayerPhase(ServerPlayer player, Phase phase) {
 		if(!DeadeyeStates.containsKey(player)) return;
 		PlayerDeadeyeState state = DeadeyeStates.get(player);
+		if(phase == Phase.SHOOTING) applyElapsedDrain(player);
 		state.phase = phase;
 		DeadeyeStatePayload payload = new DeadeyeStatePayload(true, PREVIOUS_TICK_RATE, phase.ordinal());
 		var buffer = DeadeyeNetwork.createBuffer();
@@ -244,6 +273,7 @@ public class DeadeyeServer {
 		ServerPlayer player = (ServerPlayer) packetContext.getPlayer();
 		if(!DeadeyeStates.containsKey(player)) return;
 		PlayerDeadeyeState state = DeadeyeStates.get(player);
+		if(state.phase == Phase.SHOOTING) return;
 		if(state.targets.size() > 50) return;
 
 		AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(state, player, player.getMainHandItem());
@@ -297,6 +327,7 @@ public class DeadeyeServer {
 		if(!DeadeyeStates.containsKey(packetContext.getPlayer())) return;
 		PlayerDeadeyeState state = DeadeyeStates.get(packetContext.getPlayer());
 		if(state.phase != Phase.MARKED) return;
+		applyElapsedDrain((ServerPlayer) packetContext.getPlayer());
 		state.phase = Phase.SHOOTING;
 		AbstractDeadeyeInteraction interaction = Utils.getDeadeyeInteraction(state, packetContext.getPlayer(), state.markItem);
 		if(interaction != null) {

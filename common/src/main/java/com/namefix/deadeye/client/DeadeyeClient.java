@@ -10,6 +10,7 @@ import com.namefix.deadeye.network.DeadeyeNetwork;
 import com.namefix.deadeye.network.payload.*;
 import com.namefix.deadeye.platform.PointBlankIntegration;
 import com.namefix.deadeye.registry.KeybindRegistry;
+import com.namefix.deadeye.server.DeadeyeServer;
 import com.namefix.deadeye.shader.ShaderManager;
 import com.namefix.deadeye.util.ClientUtils;
 import com.namefix.deadeye.util.TickManager;
@@ -66,6 +67,7 @@ public class DeadeyeClient {
 	);
 
 	public static void initialize() {
+		DeadeyeServer.isGamePaused = () -> Minecraft.getInstance().isPaused();
 		DeadeyeBowVisuals.registerItemProperties();
 	}
 
@@ -472,6 +474,7 @@ public class DeadeyeClient {
 	}
 
 	public static void handleMeterData(MeterDataPayload payload, NetworkManager.PacketContext packetContext) {
+		DeadeyeHud.beginMeterUpdate(payload.deadeyeMeter(), payload.deadeyeCore());
 		DEADEYE_DATA.deadeyeMeter = payload.deadeyeMeter();
 		DEADEYE_DATA.deadeyeCore = payload.deadeyeCore();
 		calculateDeadeyeEnding();

@@ -11,14 +11,15 @@ import org.joml.Vector3f;
 import java.util.List;
 
 public class PlayerSavedData {
+	public static final int DRAIN_INTERVAL_MS = 50;
+
 	public int deadeyeSkill = 3;
 	public int deadeyeLevel = 3;
 	public float deadeyeXp = 0;
 	public float deadeyeMeter = 30.0f;
 	public float deadeyeCore = 20.0f;
 
-	// Will be used server side only
-	public float deadeyeConsumeRate = 0.25f;
+	public float deadeyeConsumeRate = 0.15f;
 	public float deadeyeKillReward = 3f;
 
 	private static final int[] LEVEL_THRESHOLDS = new int[] {25, 50, 75, 100};
@@ -61,6 +62,7 @@ public class PlayerSavedData {
 
 	public static void setDeadeyeConsumeRate(ServerPlayer player, float rate) {
 		PlayerSavedData data = StateManager.getPlayerState(player);
+		DeadeyeServer.applyElapsedDrain(player);
 		data.deadeyeConsumeRate = rate;
 	}
 
@@ -138,13 +140,11 @@ public class PlayerSavedData {
 		if(data.deadeyeCore < (coreCap ? 20f : 80f)) addDeadeyeCore(player, amount, coreCap);
 	}
 
-	// Subtracts meter first and core second until depletion.
-	public static void subDeadeyeTotal(ServerPlayer player, float amount) {
-		PlayerSavedData data = StateManager.getPlayerState(player);
-
-		if(data.deadeyeMeter > 0f) data.deadeyeMeter = Mth.clamp(data.deadeyeMeter-amount, 0f, getMaxMeter(data, 3));
-		else data.deadeyeCore = Mth.clamp(data.deadeyeCore-amount, 0f, 80f);
-		DeadeyeServer.updatePlayerMeterData(player, data);
+	public void drainDeadeye(long elapsedNanos) {
+		double amount = deadeyeConsumeRate * (elapsedNanos / 50_000_000.0);
+		double fromMeter = Math.min(deadeyeMeter, amount);
+		deadeyeMeter -= fromMeter;
+		deadeyeCore = (float) Math.max(0, deadeyeCore - (amount - fromMeter));
 	}
 
 	public static float requiredXPToLevelUp(int currentLevel) {
@@ -173,10 +173,10 @@ public class PlayerSavedData {
 		return data.deadeyeMeter > 0f && data.deadeyeMeter <= data.deadeyeLevel*10f;
 	}
 
-	public static Vector3f getMeterColor(PlayerSavedData data) {
-		if(data.deadeyeMeter > getMaxMeter(data, 2)) return HUD_FORTIFICATION_COLORS.get(2);
-		else if(data.deadeyeMeter > getMaxMeter(data, 1)) return HUD_FORTIFICATION_COLORS.get(1);
-		else if(data.deadeyeMeter > getMaxMeter(data, 0)) return HUD_FORTIFICATION_COLORS.get(0);
+	public static Vector3f getMeterColor(PlayerSavedData data, float meter) {
+		if(meter > getMaxMeter(data, 2)) return HUD_FORTIFICATION_COLORS.get(2);
+		else if(meter > getMaxMeter(data, 1)) return HUD_FORTIFICATION_COLORS.get(1);
+		else if(meter > getMaxMeter(data, 0)) return HUD_FORTIFICATION_COLORS.get(0);
 		else return new Vector3f(1.0f, 1.0f, 1.0f);
 	}
 

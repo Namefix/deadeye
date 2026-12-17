@@ -438,6 +438,7 @@ public class DeadeyeClient {
 	}
 
 	public static void handleMeterData(MeterDataPayload payload, NetworkManager.PacketContext packetContext) {
+		DeadeyeHud.beginMeterUpdate(payload.deadeyeMeter(), payload.deadeyeCore());
 		DEADEYE_DATA.deadeyeMeter = payload.deadeyeMeter();
 		DEADEYE_DATA.deadeyeCore = payload.deadeyeCore();
 		calculateDeadeyeEnding();

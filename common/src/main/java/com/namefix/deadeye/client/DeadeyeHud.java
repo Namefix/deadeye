@@ -7,7 +7,6 @@ import com.namefix.deadeye.config.DeadeyeConfig;
 import com.namefix.deadeye.data.DeadeyeTargetData;
 import com.namefix.deadeye.data.PlayerSavedData;
 import com.namefix.deadeye.util.ClientUtils;
-import com.namefix.deadeye.util.Utils;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -52,6 +51,9 @@ public class DeadeyeHud {
 	private static float DEADEYE_CORE_BLINK = 0f;
 	private static float DEADEYE_CORE_SIZE_EFFECT = 0f;
 	private static float LAST_DEADEYE_METER = 0f;
+	private static long METER_UPDATE_NANOS;
+	private static float METER_START;
+	private static float CORE_START;
 	private static float DEADEYE_METER_BLINK = 0f;
 	private static float DEADEYE_CORE_PULSE_TIME = -1f;
 	private static float LAST_PULSE_FRAME_DELTA = 0f;
@@ -155,11 +157,29 @@ public class DeadeyeHud {
 		LIGHTLEAK_DIRECTION = Minecraft.getInstance().player.getRandom().nextBoolean();
 	}
 
+	// Smooth drain for the hud
+	public static void beginMeterUpdate(float meter, float core) {
+		PlayerSavedData data = DeadeyeClient.DEADEYE_DATA;
+		long now = System.nanoTime();
+		float progress = drainProgress(now);
+		boolean active = DeadeyeClient.DEADEYE_ENABLED;
+		METER_START = active && meter < data.deadeyeMeter ? Mth.lerp(progress, METER_START, data.deadeyeMeter) : meter;
+		CORE_START = active && core < data.deadeyeCore ? Mth.lerp(progress, CORE_START, data.deadeyeCore) : core;
+		METER_UPDATE_NANOS = now;
+	}
+
+	private static float drainProgress(long now) {
+		if(!DeadeyeClient.DEADEYE_ENABLED) return 1f;
+		return Mth.clamp((now - METER_UPDATE_NANOS) / (PlayerSavedData.DRAIN_INTERVAL_MS * 1_000_000f), 0f, 1f);
+	}
+
 	public static void renderDeadeyeHUD(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+		float progress = drainProgress(System.nanoTime());
+		PlayerSavedData data = DeadeyeClient.DEADEYE_DATA;
 		updateDeadeyeAnimations(deltaTracker);
 		renderDeadeyeBackground(guiGraphics);
-		renderDeadeyeCore(guiGraphics, deltaTracker);
-		renderDeadeyeMeter(guiGraphics, deltaTracker);
+		renderDeadeyeCore(guiGraphics, deltaTracker, Mth.lerp(progress, CORE_START, data.deadeyeCore));
+		renderDeadeyeMeter(guiGraphics, deltaTracker, Mth.lerp(progress, METER_START, data.deadeyeMeter));
 	}
 
 	public static void renderDeadeyeBackground(GuiGraphics guiGraphics) {
@@ -238,9 +258,7 @@ public class DeadeyeHud {
 		}
 	}
 
-	public static void renderDeadeyeCore(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
-		float currentCore = DeadeyeClient.DEADEYE_DATA.deadeyeCore;
-
+	private static void renderDeadeyeCore(GuiGraphics guiGraphics, DeltaTracker deltaTracker, float currentCore) {
 		if (LAST_DEADEYE_CORE > 20f) {
 			if (
 					(LAST_DEADEYE_CORE > 60f && currentCore <= 60f) ||
@@ -268,12 +286,7 @@ public class DeadeyeHud {
 			if((phase & 1) == 1) hideCoreThisFrame = true;
 		}
 
-		int coreSpriteIndex = Mth.clamp(Math.round(currentCore), 0, 15);
-		if (coreSpriteIndex < 4) guiGraphics.setColor(0.8f, 0.075f, 0.024f, 1.0f);
-		else {
-			Vector3f color = PlayerSavedData.getCoreColor(currentCore);
-			guiGraphics.setColor(color.x, color.y, color.z, 1.0f);
-		}
+		Vector3f color = Math.round(currentCore) < 4 ? new Vector3f(0.8f, 0.075f, 0.024f) : PlayerSavedData.getCoreColor(currentCore);
 
 		float triangle =
 			DEADEYE_CORE_SIZE_EFFECT < 0.20f ? 1f - (DEADEYE_CORE_SIZE_EFFECT / 0.20f) :
@@ -300,7 +313,8 @@ public class DeadeyeHud {
 		guiGraphics.pose().scale(effectScale, effectScale, 1f);
 		guiGraphics.pose().translate(-hudScale / 2.0f, -hudScale / 2.0f, 0f);
 
-		guiGraphics.blit(DEADEYE_CORE_SPRITES.get(coreSpriteIndex), 0, 0, -90, 0, 0, hudScale, hudScale, hudScale, hudScale);
+		float index = (currentCore / 20f) * (DEADEYE_CORE_SPRITES.size() - 1);
+		drawFill(guiGraphics, DEADEYE_CORE_SPRITES, index, color, 0, 0, -90, hudScale);
 		guiGraphics.pose().popPose();
 
 		guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -308,13 +322,11 @@ public class DeadeyeHud {
 		RenderSystem.disableBlend();
 	}
 
-	public static void renderDeadeyeMeter(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
-		float currentMeter = DeadeyeClient.DEADEYE_DATA.deadeyeMeter;
+	private static void renderDeadeyeMeter(GuiGraphics guiGraphics, DeltaTracker deltaTracker, float currentMeter) {
 		PlayerSavedData data = DeadeyeClient.DEADEYE_DATA;
 
-		boolean tonic = false;
+		boolean tonic = currentMeter > PlayerSavedData.getMaxMeter(data);
 		if(LAST_DEADEYE_METER > PlayerSavedData.getMaxMeter(data, 0)) {
-			tonic = true;
 			if(
 				LAST_DEADEYE_METER > PlayerSavedData.getMaxMeter(data, 2) && currentMeter <= PlayerSavedData.getMaxMeter(data, 2) ||
 				LAST_DEADEYE_METER > PlayerSavedData.getMaxMeter(data, 1) && currentMeter <= PlayerSavedData.getMaxMeter(data, 1) ||
@@ -346,9 +358,8 @@ public class DeadeyeHud {
 
 		Vector2i hudPosition = ClientUtils.getHudCoordinates(guiGraphics, DeadeyeConfig.HUD.hudPosition);
 		int hudScale = Math.round(16f * DeadeyeConfig.HUD.hudScale);
-		Vector3f meterColor = PlayerSavedData.getMeterColor(data);
+		Vector3f meterColor = PlayerSavedData.getMeterColor(data, currentMeter);
 
-		int meterIndex = tonic ? 99 : Mth.clamp(Math.round(currentMeter), 0, 99);
 		int trackIndex = Mth.clamp(data.deadeyeLevel-1, 0, 9);
 
 		RenderSystem.enableBlend();
@@ -360,15 +371,27 @@ public class DeadeyeHud {
 			guiGraphics.blit(DEADEYE_METER_TRACK_SPRITES.get(trackIndex), hudPosition.x, hudPosition.y, hudScale, hudScale, 0, 0, hudScale, hudScale, hudScale, hudScale);
 		}
 
-		if(Math.round(data.deadeyeMeter) > 0) {
-			guiGraphics.setColor(meterColor.x, meterColor.y, meterColor.z, 1.0f);
-			guiGraphics.blit(DEADEYE_METER_SPRITES.get(meterIndex), hudPosition.x, hudPosition.y, hudScale, hudScale, 0, 0, hudScale, hudScale, hudScale, hudScale);
-		}
+		float index = tonic ? DEADEYE_METER_SPRITES.size() - 1 : currentMeter - 1f;
+		drawFill(guiGraphics, DEADEYE_METER_SPRITES, index, meterColor, hudPosition.x, hudPosition.y, 0, hudScale);
 
 		guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
 
 		RenderSystem.enableDepthTest();
 		RenderSystem.disableBlend();
+	}
+
+	private static void drawFill(GuiGraphics graphics, List<ResourceLocation> sprites, float index, Vector3f color, int x, int y, int z, int size) {
+		index = Mth.clamp(index, -1f, sprites.size() - 1f);
+		int lower = Mth.floor(index);
+		if(lower >= 0) {
+			graphics.setColor(color.x, color.y, color.z, 1f);
+			graphics.blit(sprites.get(lower), x, y, z, 0, 0, size, size, size, size);
+		}
+		float fraction = index - lower;
+		if(fraction > 0f) {
+			graphics.setColor(color.x, color.y, color.z, fraction);
+			graphics.blit(sprites.get(lower + 1), x, y, z, 0, 0, size, size, size, size);
+		}
 	}
 
 	public static void renderDeadeyeInfo(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {

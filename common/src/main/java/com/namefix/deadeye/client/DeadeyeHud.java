@@ -47,6 +47,9 @@ public class DeadeyeHud {
 	private static boolean LIGHTLEAK_DIRECTION = false;
 
 	// DEADEYE HUD
+	private static final int HUD_SIZE = 16;
+	private static final float HUD_CENTER = HUD_SIZE / 2f;
+	private static final float CORE_RADIUS = HUD_SIZE * 0.375f;
 	private static float LAST_DEADEYE_CORE = 0f;
 	private static float DEADEYE_CORE_BLINK = 0f;
 	private static float DEADEYE_CORE_SIZE_EFFECT = 0f;
@@ -173,22 +176,34 @@ public class DeadeyeHud {
 	}
 
 	public static void renderDeadeyeHUD(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+		float scale = DeadeyeConfig.HUD.hudScale;
+		if(scale <= 0f) return;
+		Vec2 position = ClientUtils.getHudCoordinates(guiGraphics, DeadeyeConfig.HUD.hudPosition, HUD_SIZE * scale);
 		float progress = drainProgress(System.nanoTime());
 		PlayerSavedData data = DeadeyeClient.DEADEYE_DATA;
 		updateDeadeyeAnimations(deltaTracker);
-		renderDeadeyeBackground(guiGraphics);
-		renderDeadeyeCore(guiGraphics, deltaTracker, Mth.lerp(progress, CORE_START, data.deadeyeCore));
-		renderDeadeyeMeter(guiGraphics, deltaTracker, Mth.lerp(progress, METER_START, data.deadeyeMeter));
-	}
 
-	public static void renderDeadeyeBackground(GuiGraphics guiGraphics) {
-		Vector2i hudPosition = ClientUtils.getHudCoordinates(guiGraphics, DeadeyeConfig.HUD.hudPosition);
-		int hudScale = Math.round(16f * DeadeyeConfig.HUD.hudScale);
-
+		guiGraphics.flush();
+		guiGraphics.pose().pushPose();
+		guiGraphics.pose().translate(position.x, position.y, 0f);
+		guiGraphics.pose().scale(scale, scale, 1f);
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
 		RenderSystem.disableDepthTest();
-		ClientUtils.drawDeadeyeCoreBackground(guiGraphics, hudPosition, hudScale);
+
+		renderDeadeyeBackground(guiGraphics);
+		renderDeadeyeCore(guiGraphics, deltaTracker, Mth.lerp(progress, CORE_START, data.deadeyeCore));
+		renderDeadeyeMeter(guiGraphics, deltaTracker, Mth.lerp(progress, METER_START, data.deadeyeMeter));
+
+		guiGraphics.setColor(1f, 1f, 1f, 1f);
+		RenderSystem.enableDepthTest();
+		RenderSystem.disableBlend();
+		guiGraphics.pose().popPose();
+	}
+
+	private static void renderDeadeyeBackground(GuiGraphics guiGraphics) {
+		float centerX = HUD_CENTER + 0.25f;
+		ClientUtils.drawHudCircle(guiGraphics, centerX, HUD_CENTER, CORE_RADIUS, 12, 8, 14, 191);
 
 		if (DeadeyeClient.DEADEYE_ENABLED && PlayerSavedData.usingDeadeyeMeter(DeadeyeClient.DEADEYE_DATA) && DEADEYE_FADE_PULSE_TIME >= 0f) {
 			float fadeTime = Math.max(0f, DEADEYE_FADE_PULSE_TIME - LAST_FADE_FRAME_DELTA);
@@ -196,7 +211,7 @@ public class DeadeyeHud {
 				float alpha = 0.35f;
 				float alphaFactor = alpha * (1f - (fadeTime / 0.2f));
 				if (alphaFactor > 0f) {
-					ClientUtils.drawDeadeyeCoreFadePulse(guiGraphics, hudPosition, hudScale, alphaFactor);
+					ClientUtils.drawHudCircle(guiGraphics, centerX, HUD_CENTER, CORE_RADIUS, 156, 9, 13, Math.round(alphaFactor * 255f));
 				}
 			}
 		}
@@ -205,12 +220,9 @@ public class DeadeyeHud {
 			float visiblePulseTime = Math.max(0f, DEADEYE_CORE_PULSE_TIME - LAST_PULSE_FRAME_DELTA);
 			float pulseScale = Mth.clamp(1f - (visiblePulseTime / 0.3f), 0f, 1f);
 			if (pulseScale > 0f) {
-				ClientUtils.drawDeadeyeCorePulse(guiGraphics, hudPosition, hudScale, pulseScale);
+				ClientUtils.drawHudCircle(guiGraphics, centerX, HUD_CENTER, CORE_RADIUS * pulseScale, 156, 9, 13, 200);
 			}
 		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.disableBlend();
 	}
 
 	private static void updateDeadeyeAnimations(DeltaTracker deltaTracker) {
@@ -293,32 +305,16 @@ public class DeadeyeHud {
 
 		float effectScale = 0.75f + 0.25f * triangle;
 
-		Vector2i hudPosition = ClientUtils.getHudCoordinates(guiGraphics, DeadeyeConfig.HUD.hudPosition);
-		int hudScale = Math.round(16f * DeadeyeConfig.HUD.hudScale);
-
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableDepthTest();
-
-		if (hideCoreThisFrame) {
-			guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-			RenderSystem.enableDepthTest();
-			RenderSystem.disableBlend();
-			return;
-		}
+		if(hideCoreThisFrame) return;
 
 		guiGraphics.pose().pushPose();
-		guiGraphics.pose().translate(hudPosition.x + hudScale / 2.0f, hudPosition.y + hudScale /2.0f, 0f);
+		guiGraphics.pose().translate(HUD_CENTER, HUD_CENTER, 0f);
 		guiGraphics.pose().scale(effectScale, effectScale, 1f);
-		guiGraphics.pose().translate(-hudScale / 2.0f, -hudScale / 2.0f, 0f);
+		guiGraphics.pose().translate(-HUD_CENTER, -HUD_CENTER, 0f);
 
 		float index = (currentCore / 20f) * (DEADEYE_CORE_SPRITES.size() - 1);
-		drawFill(guiGraphics, DEADEYE_CORE_SPRITES, index, color, 0, 0, -90, hudScale);
+		drawFill(guiGraphics, DEADEYE_CORE_SPRITES, index, color, -90);
 		guiGraphics.pose().popPose();
-
-		guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-		RenderSystem.enableDepthTest();
-		RenderSystem.disableBlend();
 	}
 
 	private static void renderDeadeyeMeter(GuiGraphics guiGraphics, DeltaTracker deltaTracker, float currentMeter) {
@@ -355,41 +351,33 @@ public class DeadeyeHud {
 
 		if(hideMeterThisFrame) return;
 
-		Vector2i hudPosition = ClientUtils.getHudCoordinates(guiGraphics, DeadeyeConfig.HUD.hudPosition);
-		int hudScale = Math.round(16f * DeadeyeConfig.HUD.hudScale);
 		Vector3f meterColor = PlayerSavedData.getMeterColor(data, currentMeter);
-
-		int trackIndex = Mth.clamp(data.deadeyeLevel-1, 0, 9);
-
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableDepthTest();
-
 		if(data.deadeyeLevel > 0) {
+			int trackIndex = Mth.clamp(data.deadeyeLevel - 1, 0, DEADEYE_METER_TRACK_SPRITES.size() - 1);
 			guiGraphics.setColor(0.33f, 0.31f, 0.31f, 1.0f);
-			guiGraphics.blit(DEADEYE_METER_TRACK_SPRITES.get(trackIndex), hudPosition.x, hudPosition.y, hudScale, hudScale, 0, 0, hudScale, hudScale, hudScale, hudScale);
+			drawHudSprite(guiGraphics, DEADEYE_METER_TRACK_SPRITES.get(trackIndex), 0);
 		}
 
 		float index = tonic ? DEADEYE_METER_SPRITES.size() - 1 : currentMeter - 1f;
-		drawFill(guiGraphics, DEADEYE_METER_SPRITES, index, meterColor, hudPosition.x, hudPosition.y, 0, hudScale);
-
-		guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.disableBlend();
+		drawFill(guiGraphics, DEADEYE_METER_SPRITES, index, meterColor, 0);
 	}
 
-	private static void drawFill(GuiGraphics graphics, List<ResourceLocation> sprites, float index, Vector3f color, int x, int y, int z, int size) {
+	private static void drawHudSprite(GuiGraphics graphics, ResourceLocation sprite, int z) {
+		Minecraft.getInstance().getTextureManager().getTexture(sprite).setFilter(true, false);
+		graphics.blit(sprite, 0, 0, z, 0, 0, HUD_SIZE, HUD_SIZE, HUD_SIZE, HUD_SIZE);
+	}
+
+	private static void drawFill(GuiGraphics graphics, List<ResourceLocation> sprites, float index, Vector3f color, int z) {
 		index = Mth.clamp(index, -1f, sprites.size() - 1f);
 		int lower = Mth.floor(index);
 		if(lower >= 0) {
 			graphics.setColor(color.x, color.y, color.z, 1f);
-			graphics.blit(sprites.get(lower), x, y, z, 0, 0, size, size, size, size);
+			drawHudSprite(graphics, sprites.get(lower), z);
 		}
 		float fraction = index - lower;
 		if(fraction > 0f) {
 			graphics.setColor(color.x, color.y, color.z, fraction);
-			graphics.blit(sprites.get(lower + 1), x, y, z, 0, 0, size, size, size, size);
+			drawHudSprite(graphics, sprites.get(lower + 1), z);
 		}
 	}
 

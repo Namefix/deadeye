@@ -22,7 +22,6 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import org.joml.Matrix4f;
-import org.joml.Vector2i;
 import org.joml.Vector4f;
 
 import static com.namefix.deadeye.client.DeadeyeClient.DEADEYE_STATE;
@@ -38,84 +37,52 @@ public class ClientUtils {
 		return null;
 	}
 
-	public static Vector2i getHudCoordinates(GuiGraphics ctx, DeadeyeConfig.HUD.HudPosition pos) {
-		switch(pos) {
-			case TOP_LEFT -> {
-				return new Vector2i(4, 4);
-			}
-			case TOP_RIGHT -> {
-				return new Vector2i(ctx.guiWidth()-20, 4);
-			}
-			case BOTTOM_LEFT -> {
-				return new Vector2i(4, ctx.guiHeight()-20);
-			}
-			case BOTTOM_RIGHT -> {
-				return new Vector2i(ctx.guiWidth()-20, ctx.guiHeight()-20);
-			}
-			case NEAR_HOTBAR -> {
-				return new Vector2i((ctx.guiWidth()/4)-20, ctx.guiHeight()-20);
-			}
-			case CUSTOM -> {
-				return new Vector2i(DeadeyeConfig.HUD.hudCustomX, DeadeyeConfig.HUD.hudCustomY);
-			}
-		}
-		return new Vector2i(0, 0);
+	public static Vec2 getHudCoordinates(GuiGraphics ctx, DeadeyeConfig.HUD.HudPosition pos, float size) {
+		float inset = size + 4f;
+		return switch(pos) {
+			case TOP_LEFT -> new Vec2(4, 4);
+			case TOP_RIGHT -> new Vec2(ctx.guiWidth() - inset, 4);
+			case BOTTOM_LEFT -> new Vec2(4, ctx.guiHeight() - inset);
+			case BOTTOM_RIGHT -> new Vec2(ctx.guiWidth() - inset, ctx.guiHeight() - inset);
+			case NEAR_HOTBAR -> new Vec2(ctx.guiWidth() / 4f - inset, ctx.guiHeight() - inset);
+			case CUSTOM -> new Vec2(DeadeyeConfig.HUD.hudCustomX, DeadeyeConfig.HUD.hudCustomY);
+			case DISABLED -> Vec2.ZERO;
+		};
 	}
 
-	public static void drawDeadeyeCoreBackground(GuiGraphics guiGraphics, Vector2i hudPosition, int hudScale) {
-		if (hudScale <= 0) return;
+	public static void drawHudCircle(GuiGraphics graphics, float centerX, float centerY, float radius, int red, int green, int blue, int alpha) {
+		if(radius <= 0f || alpha <= 0) return;
+		Matrix4f pose = graphics.pose().last().pose();
 
-		float radius = hudScale * 0.375f;
-		if (radius <= 0f) return;
+		float pixelsPerUnit = pose.m00() * (float) Minecraft.getInstance().getWindow().getGuiScale();
+		float halfPixel = 0.5f / pixelsPerUnit;
+		float inner = Math.max(0f, radius - halfPixel);
+		float outer = radius + halfPixel;
+		int segments = Mth.clamp(Mth.ceil(Mth.TWO_PI * Mth.sqrt(outer * pixelsPerUnit)), 48, 256);
+		float z = -90f;
 
-		float centerX = hudPosition.x + hudScale / 2.0f + 0.25f;
-		float centerY = hudPosition.y + hudScale / 2.0f;
-		guiGraphics.flush();
-		drawHudCircle(guiGraphics, centerX, centerY, radius, 12, 8, 14, Mth.clamp(Math.round(0.75f * 255f), 0, 255));
-	}
-
-	public static void drawDeadeyeCorePulse(GuiGraphics guiGraphics, Vector2i hudPosition, int hudScale, float scale) {
-		if (hudScale <= 0 || scale <= 0f) return;
-
-		float radius = hudScale * 0.375f * scale;
-		if (radius <= 0f) return;
-
-		float centerX = hudPosition.x + hudScale / 2.0f + 0.25f;
-		float centerY = hudPosition.y + hudScale / 2.0f;
-		guiGraphics.flush();
-		drawHudCircle(guiGraphics, centerX, centerY, radius, 156, 9, 13, 200);
-	}
-
-	public static void drawDeadeyeCoreFadePulse(GuiGraphics guiGraphics, Vector2i hudPosition, int hudScale, float alphaFactor) {
-		if (hudScale <= 0 || alphaFactor <= 0f) return;
-
-		float radius = hudScale * 0.375f;
-		if (radius <= 0f) return;
-
-		float centerX = hudPosition.x + hudScale / 2.0f + 0.25f;
-		float centerY = hudPosition.y + hudScale / 2.0f;
-		int alpha = Mth.clamp(Math.round(alphaFactor * 255f), 0, 255);
-		if (alpha <= 0) return;
-		guiGraphics.flush();
-		drawHudCircle(guiGraphics, centerX, centerY, radius, 156, 9, 13, alpha);
-	}
-
-	private static void drawHudCircle(GuiGraphics guiGraphics, float centerX, float centerY, float radius, int red, int green, int blue, int alpha) {
-		if (radius <= 0f) return;
-		float zLevel = -90f;
-		Matrix4f poseMatrix = guiGraphics.pose().last().pose();
-		BufferBuilder bufferBuilder = HUD_TESSELATOR.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
-		int segmentCount = Math.max(48, Mth.ceil(radius * 1.5f));
-		bufferBuilder.addVertex(poseMatrix, centerX, centerY, zLevel).setColor(red, green, blue, alpha);
-		for (int i = 0; i <= segmentCount; i++) {
-			float angle = (float)(Math.PI * 2f * i / (float)segmentCount);
-			float x = centerX + Mth.cos(angle) * radius;
-			float y = centerY + Mth.sin(angle) * radius;
-			bufferBuilder.addVertex(poseMatrix, x, y, zLevel).setColor(red, green, blue, alpha);
-		}
 		RenderSystem.disableCull();
 		RenderSystem.setShader(GameRenderer::getPositionColorShader);
-		BufferUploader.drawWithShader(bufferBuilder.buildOrThrow());
+		if(inner > 0f) {
+			BufferBuilder fill = HUD_TESSELATOR.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
+			fill.addVertex(pose, centerX, centerY, z).setColor(red, green, blue, alpha);
+			for(int i = 0; i <= segments; i++) {
+				float angle = Mth.TWO_PI * i / segments;
+				fill.addVertex(pose, centerX + Mth.cos(angle) * inner, centerY + Mth.sin(angle) * inner, z).setColor(red, green, blue, alpha);
+			}
+			BufferUploader.drawWithShader(fill.buildOrThrow());
+		}
+
+		BufferBuilder edge = HUD_TESSELATOR.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+		int innerAlpha = Math.round(alpha * Math.min(1f, radius / halfPixel));
+		for(int i = 0; i <= segments; i++) {
+			float angle = Mth.TWO_PI * i / segments;
+			float x = Mth.cos(angle);
+			float y = Mth.sin(angle);
+			edge.addVertex(pose, centerX + x * inner, centerY + y * inner, z).setColor(red, green, blue, innerAlpha);
+			edge.addVertex(pose, centerX + x * outer, centerY + y * outer, z).setColor(red, green, blue, 0);
+		}
+		BufferUploader.drawWithShader(edge.buildOrThrow());
 		RenderSystem.enableCull();
 	}
 

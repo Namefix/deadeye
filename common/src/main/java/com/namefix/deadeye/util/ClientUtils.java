@@ -10,10 +10,9 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.namefix.deadeye.config.DeadeyeConfig;
 import com.namefix.deadeye.config.SyncedConfigCache;
 import com.namefix.deadeye.data.DeadeyeTargetData;
-import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -21,17 +20,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.*;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector2i;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import static com.namefix.deadeye.client.DeadeyeClient.DEADEYE_STATE;
 
 public class ClientUtils {
+	private static final Matrix4f WORLD_TO_CLIP = new Matrix4f();
 	private static final Tesselator HUD_TESSELATOR = new Tesselator();
 
 	public static DeadeyeTargetData getNextValidTarget() {
@@ -147,71 +144,23 @@ public class ClientUtils {
 		return entityHit != null ? entityHit : blockHit;
 	}
 
-	public static Vec2 worldToScreen(Vec3 worldPos, float partialTick) {
-		Minecraft minecraft = Minecraft.getInstance();
-		GameRenderer renderer = minecraft.gameRenderer;
-		Camera camera = renderer.getMainCamera();
-		Window window = minecraft.getWindow();
-
-		int guiWidth = window.getGuiScaledWidth();
-		int guiHeight = window.getGuiScaledHeight();
-		if(guiWidth <= 0 || guiHeight <= 0) return null;
-
-		Vec3 cameraPos = camera.getPosition();
-		Vector3f relative = new Vector3f((float)(worldPos.x - cameraPos.x), (float)(worldPos.y - cameraPos.y), (float)(worldPos.z - cameraPos.z));
-
-		Quaternionf rotation = new Quaternionf(camera.rotation()).conjugate();
-		relative.rotate(rotation);
-		if(relative.z >= 0f) return null;
-
-		double fov = resolveFov(minecraft, camera, partialTick);
-		Matrix4f projection = renderer.getProjectionMatrix(fov);
-
-		Vector4f clipSpace = new Vector4f(relative.x, relative.y, relative.z, 1.0f);
-		projection.transform(clipSpace);
-
-		if(clipSpace.w <= 0f) return null;
-
-		float ndcX = clipSpace.x / clipSpace.w;
-		float ndcY = clipSpace.y / clipSpace.w;
-
-		float screenX = (ndcX * 0.5f + 0.5f) * (float) guiWidth;
-		float screenY = (0.5f - ndcY * 0.5f) * (float) guiHeight;
-
-		return new Vec2(screenX, screenY);
+	public static void captureWorldProjection(Matrix4f projection, Matrix4f view) {
+		projection.mul(view, WORLD_TO_CLIP);
 	}
 
-	private static double resolveFov(Minecraft minecraft, Camera camera, float partialTick) {
-		GameRenderer renderer = minecraft.gameRenderer;
-		if(renderer.isPanoramicMode()) return 90.0d;
+	public static Vec2 getMarkScreenPosition(DeadeyeTargetData mark, DeltaTracker timer) {
+		if(mark.isInvalid()) return null;
+		Entity target = mark.target;
+		float partial = timer.getGameTimeDeltaPartialTick(!target.level().tickRateManager().isEntityFrozen(target));
+		Vec3 position = new Vec3(target.xOld, target.yOld, target.zOld).lerp(target.position(), partial);
+		Minecraft mc = Minecraft.getInstance();
+		Vec3 relative = position.subtract(mark.getMarkOffset()).subtract(mc.gameRenderer.getMainCamera().getPosition());
+		Vector4f clip = WORLD_TO_CLIP.transform(new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1f));
+		if(clip.w <= 0f) return null;
 
-		double baseFov;
-		Integer optionFov = minecraft.options.fov().get();
-		baseFov = optionFov.doubleValue();
-
-		float fovMultiplier = 1.0f;
-		Entity entity = camera.getEntity();
-		if(entity instanceof AbstractClientPlayer clientPlayer) {
-			fovMultiplier = clientPlayer.getFieldOfViewModifier();
-		}
-
-		double fov = baseFov * fovMultiplier;
-
-		if(entity instanceof LivingEntity living && living.isDeadOrDying()) {
-			float deathProgress = Math.min(living.deathTime + partialTick, 20.0f);
-			float deathModifier = 1.0f + 2.0f * (1.0f - 500.0f / (deathProgress + 500.0f));
-			if(deathModifier > 0.0f) fov /= deathModifier;
-		}
-
-		FogType fluidType = camera.getFluidInCamera();
-		if(fluidType == FogType.LAVA || fluidType == FogType.WATER) {
-			double effectScale;
-			effectScale = minecraft.options.fovEffectScale().get();
-			effectScale = Mth.clamp(effectScale, 0.0d, 1.0d);
-			fov *= Mth.lerp(effectScale, 1.0d, 0.8571428656578064d);
-		}
-
-		return fov;
+		Window window = mc.getWindow();
+		return new Vec2((1f + clip.x / clip.w) * 0.5f * window.getGuiScaledWidth(),
+				(1f - clip.y / clip.w) * 0.5f * window.getGuiScaledHeight());
 	}
 
 	public static boolean isOnScreen(Vec2 screenPos) {

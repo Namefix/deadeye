@@ -85,14 +85,13 @@ public class DeadeyeHud {
 	}
 
 	public static void renderTargetMarks(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
-		final float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
 		List<DeadeyeTargetData> targetsSnapshot = List.copyOf(DeadeyeClient.DEADEYE_STATE.targets);
 		targetsSnapshot.forEach((mark) -> {
 			mark.incrementRenderTicks();
 			float deltaRenderTicks = mark.getRenderTicks() * deltaTracker.getRealtimeDeltaTicks()*2f;
 
 			float markSize = 5f*DeadeyeConfig.Client.targetMarkSize;
-			Vec2 markPos = ClientUtils.worldToScreen(mark.getMarkPosition(partialTick), partialTick);
+			Vec2 markPos = ClientUtils.getMarkScreenPosition(mark, deltaTracker);
 			if(!ClientUtils.isOnScreen(markPos)) return;
 
 			float t = Math.min(deltaRenderTicks / 10f, 1f);

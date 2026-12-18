@@ -115,13 +115,18 @@ public class ClientUtils {
 		projection.mul(view, WORLD_TO_CLIP);
 	}
 
-	public static Vec2 getMarkScreenPosition(DeadeyeTargetData mark, DeltaTracker timer) {
-		if(mark.isInvalid()) return null;
+	public static Vec3 getRenderedMarkPosition(DeadeyeTargetData mark, DeltaTracker timer) {
+		if(mark.isInvalid()) return mark.getMarkPosition(1.0f);
 		Entity target = mark.target;
 		float partial = timer.getGameTimeDeltaPartialTick(!target.level().tickRateManager().isEntityFrozen(target));
 		Vec3 position = new Vec3(target.xOld, target.yOld, target.zOld).lerp(target.position(), partial);
+		return position.subtract(mark.getMarkOffset());
+	}
+
+	public static Vec2 getMarkScreenPosition(DeadeyeTargetData mark, DeltaTracker timer) {
+		if(mark.isInvalid()) return null;
 		Minecraft mc = Minecraft.getInstance();
-		Vec3 relative = position.subtract(mark.getMarkOffset()).subtract(mc.gameRenderer.getMainCamera().getPosition());
+		Vec3 relative = getRenderedMarkPosition(mark, timer).subtract(mc.gameRenderer.getMainCamera().getPosition());
 		Vector4f clip = WORLD_TO_CLIP.transform(new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1f));
 		if(clip.w <= 0f) return null;
 

@@ -4,7 +4,6 @@ import com.namefix.deadeye.data.DeadeyeTargetData;
 import com.namefix.deadeye.data.PlayerDeadeyeState;
 import com.namefix.deadeye.util.Utils;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -76,11 +75,10 @@ public abstract class AbstractDeadeyeInteraction {
 
 	protected void alignPlayerForShot(DeadeyeTargetData targetData, Entity target, double projectileSpeed, double projectileGravity) {
 		Vec3 shooterPos = player.getEyePosition();
-		Vec3 currentMark = targetData.getMarkPosition(0.0f);
-		Vec3 predictedTarget = Utils.predictLeadPosition(target, shooterPos, projectileSpeed);
-		Vec3 markOffset = targetData.getMarkOffset();
-		Vec3 predictedMark = predictedTarget == null ? currentMark : predictedTarget.subtract(markOffset == null ? Vec3.ZERO : markOffset);
-		Vec3 aim = blendAimPoint(shooterPos, currentMark, predictedMark);
+		Vec3 currentMark = targetData.getMarkPosition(1.0f);
+		Vec3 velocity = target.getDeltaMovement();
+		if(target.onGround() && velocity.y < 0.0d) velocity = velocity.multiply(1.0d, 0.0d, 1.0d);
+		Vec3 aim = Utils.predictLeadPosition(currentMark, velocity, shooterPos, projectileSpeed);
 		Vec2 heading = Utils.getHeadingFromTarget(player, EntityAnchorArgument.Anchor.EYES, aim);
 		float pitch = Utils.solveBallisticPitch(shooterPos, aim, projectileSpeed, projectileGravity);
 		if(Float.isNaN(pitch) || Float.isInfinite(pitch)) pitch = heading.x;
@@ -88,18 +86,5 @@ public abstract class AbstractDeadeyeInteraction {
 		player.setYRot(heading.y);
 		player.setYHeadRot(heading.y);
 		player.setYBodyRot(heading.y);
-	}
-
-	// try to predict target position
-	protected Vec3 blendAimPoint(Vec3 shooterPos, Vec3 currentMark, Vec3 predictedMark) {
-		if(predictedMark == null) return currentMark;
-		double distance = shooterPos.distanceTo(currentMark);
-		double blendStart = 12.0d;
-		double blendEnd = 48.0d;
-		double blend = Mth.clamp((distance - blendStart) / (blendEnd - blendStart), 0.0d, 1.0d);
-		if(blend <= 0.0d) return currentMark;
-		if(blend >= 1.0d) return predictedMark;
-		Vec3 delta = predictedMark.subtract(currentMark);
-		return currentMark.add(delta.scale(blend));
 	}
 }

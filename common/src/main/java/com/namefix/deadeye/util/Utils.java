@@ -8,7 +8,6 @@ import com.namefix.deadeye.interactions.ProjectileDeadeyeInteraction;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.phys.Vec2;
@@ -26,14 +25,9 @@ public class Utils {
 		return new Vec2(pitch, yaw);
 	}
 
-	// entity movement prediction stuff
-	public static Vec3 predictLeadPosition(Entity target, Vec3 shooterPos, double projectileSpeed) {
-		if(target == null) return null;
-		if(projectileSpeed <= 0.0d || shooterPos == null) return resolveAimBase(target);
-
-		Vec3 aimBase = resolveAimBase(target);
-		Vec3 velocity = target.getDeltaMovement();
-		Vec3 delta = aimBase.subtract(shooterPos);
+	public static Vec3 predictLeadPosition(Vec3 currentMark, Vec3 velocity, Vec3 shooterPos, double projectileSpeed) {
+		if(projectileSpeed <= 0.0d || shooterPos == null) return currentMark;
+		Vec3 delta = currentMark.subtract(shooterPos);
 
 		double a = velocity.lengthSqr() - projectileSpeed * projectileSpeed;
 		double b = 2.0d * delta.dot(velocity);
@@ -59,8 +53,8 @@ public class Utils {
 			}
 		}
 
-		if(time <= 0.0d) return aimBase;
-		return aimBase.add(velocity.scale(time));
+		if(time <= 0.0d) return currentMark;
+		return currentMark.add(velocity.scale(time));
 	}
 
 	public static float solveBallisticPitch(Vec3 shooterPos, Vec3 aimPos, double projectileSpeed, double gravity) {
@@ -102,13 +96,6 @@ public class Utils {
 			pitch = (float)(-Math.toDegrees(direct));
 		}
 		return pitch;
-	}
-
-	private static Vec3 resolveAimBase(Entity target) {
-		if(target instanceof LivingEntity living) {
-			return new Vec3(living.getX(), living.getEyeY() - 0.1d, living.getZ());
-		}
-		return target.position();
 	}
 
 	public static AbstractDeadeyeInteraction getDeadeyeInteraction(PlayerDeadeyeState state, Player player, ItemStack itemStack) {

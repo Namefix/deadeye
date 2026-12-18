@@ -51,6 +51,7 @@ public class DeadeyeClient {
 	private static long LAST_DEADEYE_MARK = 0;
 	private static long LAST_DEADEYE_LERP = 0;
 	private static long DEADEYE_LERP_START = 0;
+	private static Vec2 LAST_TARGET_HEADING = null;
 	private static long LAST_DEADEYE_SHOT = 0;
 	private static AbstractDeadeyeInteraction CURRENT_PHASE_INTERACTION = null;
 	private static long LAST_AUTO_MARK = 0;
@@ -130,31 +131,23 @@ public class DeadeyeClient {
 		double targetDeltaZ = target.target.getZ() - target.target.zo;
 
 		double targetVelocityFactor = Mth.clamp(Math.sqrt(targetDeltaX * targetDeltaX + targetDeltaY * targetDeltaY + targetDeltaZ * targetDeltaZ) * 5, 1.0, 7.0);
-		float interpolationFactor = (float) ((TickManager.getRealtimeDeltaTicks(mc) / 2.0f) * targetVelocityFactor);
-		if(System.currentTimeMillis() - DEADEYE_LERP_START > 3_000) interpolationFactor *= 4;
+		long elapsed = System.currentTimeMillis() - DEADEYE_LERP_START;
+		if(elapsed > 3_000) targetVelocityFactor *= 4;
+		float interpolationFactor = elapsed > 10_000 ? 1.0f :
+				(float) (1.0d - Math.exp(-0.5d * TickManager.getRealtimeDeltaTicks(mc) * targetVelocityFactor));
 
-		Vec2 targetHeading = Utils.getHeadingFromTarget(mc.player, EntityAnchorArgument.Anchor.EYES, target.getMarkPosition(TickManager.getGameTimeDeltaPartialTick(mc, false)));
-		float targetPitch = targetHeading.x;
-		float targetYaw = targetHeading.y;
-		float shortestPitch = pPitch + Mth.wrapDegrees(targetPitch - pPitch);
-		float shortestYaw = pYaw + Mth.wrapDegrees(targetYaw - pYaw);
-		float finalPitch =  Mth.lerp(interpolationFactor, pPitch, shortestPitch);
-		float finalYaw = Mth.lerp(interpolationFactor, pYaw, shortestYaw);
+		Vec3 markPosition = ClientUtils.getRenderedMarkPosition(target, TickManager.getGameTimeDeltaPartialTick(mc, false));
+		Vec2 targetHeading = Utils.getHeadingFromTarget(mc.player, EntityAnchorArgument.Anchor.EYES, markPosition);
+		Vec2 previous = LAST_TARGET_HEADING == null ? targetHeading : LAST_TARGET_HEADING;
+		LAST_TARGET_HEADING = targetHeading;
 
-		if(System.currentTimeMillis() - DEADEYE_LERP_START > 10_000) {
-			finalPitch = targetPitch;
-			finalYaw = targetYaw;
-		}
+		float finalPitch = pPitch + trackingStep(targetHeading.x - pPitch, targetHeading.x - previous.x, interpolationFactor);
+		float finalYaw = pYaw + trackingStep(Mth.wrapDegrees(targetHeading.y - pYaw), Mth.wrapDegrees(targetHeading.y - previous.y), interpolationFactor);
 
 		mc.player.setXRot(finalPitch);
 		mc.player.setYRot(finalYaw);
 
-		float wrappedFinalPitch = Mth.wrapDegrees(finalPitch);
-		float wrappedFinalYaw = Mth.wrapDegrees(finalYaw);
-		float wrappedTargetPitch = Mth.wrapDegrees(targetPitch);
-		float wrappedTargetYaw = Mth.wrapDegrees(targetYaw);
-
-		if(Mth.abs(wrappedTargetPitch - wrappedFinalPitch) < 1f && Math.abs(wrappedTargetYaw - wrappedFinalYaw) < 1f) {
+		if(Math.abs(targetHeading.x - finalPitch) < 1f && Math.abs(Mth.wrapDegrees(targetHeading.y - finalYaw)) < 1f) {
 			if(System.currentTimeMillis() - LAST_DEADEYE_SHOT < 250) return;
 
 			if(!interaction.hasAmmo()) {
@@ -174,10 +167,16 @@ public class DeadeyeClient {
 			boolean hasMoreTargets = !DEADEYE_STATE.targets.isEmpty();
 			interaction.postShot(hasMoreTargets);
 
+			LAST_TARGET_HEADING = null;
 			LAST_DEADEYE_LERP = System.currentTimeMillis();
 			LAST_DEADEYE_SHOT = System.currentTimeMillis();
 			DEADEYE_LERP_START = System.currentTimeMillis();
 		}
+	}
+
+	private static float trackingStep(float error, float movement, float interpolationFactor) {
+		float follow = Mth.clamp(movement, Math.min(0f, error), Math.max(0f, error));
+		return Mth.lerp(interpolationFactor, follow, error);
 	}
 
 	public static void autoMark() {
@@ -191,6 +190,7 @@ public class DeadeyeClient {
 		if(DEADEYE_STATE.targets.isEmpty()) return;
 		consumeAndResetAttackKeys();
 		CURRENT_PHASE_INTERACTION = Utils.getDeadeyeInteraction(DEADEYE_STATE, Minecraft.getInstance().player, DEADEYE_STATE.markItem);
+		LAST_TARGET_HEADING = null;
 		LAST_DEADEYE_LERP = System.currentTimeMillis();
 		DEADEYE_LERP_START = System.currentTimeMillis();
 

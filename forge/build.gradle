@@ -221,6 +221,12 @@ dependencies {
     modLocalRuntime("curse.maven:scorched-guns-802940:7232063")
     modLocalRuntime("curse.maven:curios-309927:6418456")
 
+    // Iron's Arms 'n Artifice
+    modCompileOnly("curse.maven:irons-artifice-1650193:9618888")
+    modCompileOnly("curse.maven:irons-lib-1492763:10346675")
+    modLocalRuntime("curse.maven:irons-artifice-1650193:9618888")
+    modLocalRuntime("curse.maven:irons-lib-1492763:10346675")
+
     modLocalRuntime mixinExtrasPatchedRuntimeFiles
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }

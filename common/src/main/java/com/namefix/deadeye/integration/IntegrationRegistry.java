@@ -23,6 +23,7 @@ public final class IntegrationRegistry {
 		register(SAGModIntegration.INSTANCE);
 		register(JEGModIntegration.INSTANCE);
 		register(SGModIntegration.INSTANCE);
+		register(IronsArtificeModIntegration.INSTANCE);
 	}
 
 	public static void register(DeadeyeIntegration integration) {

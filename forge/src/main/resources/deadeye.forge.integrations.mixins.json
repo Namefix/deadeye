@@ -5,6 +5,7 @@
   "minVersion": "0.8",
   "plugin": "com.namefix.deadeye.forge.mixin.integration.ForgeIntegrationMixinPlugin",
   "client": [
+    "ironsartifice.IronsArtificeRecoilManagerMixin",
     "jeg.JEGGunEnchantmentHelperMixin",
     "jeg.JEGShootingHandlerCooldownMixin",
     "pointblank.PointBlankGunClientStateAccessor",
@@ -15,6 +16,9 @@
     "tacz.TACZLivingEntityDrawGunMixin"
   ],
   "mixins": [
+    "ironsartifice.IronsArtificeFireDelayStateMixin",
+    "ironsartifice.IronsArtificeGunplayManagerMixin",
+    "ironsartifice.IronsArtificeRecoilStateMixin",
     "jeg.JEGAnimatedGunItemMixin",
     "jeg.JEGProjectileEntityMixin",
     "pointblank.PointBlankGunMixin",

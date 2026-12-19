@@ -48,5 +48,11 @@ public final class ForgeIntegrationMixinPlugin extends IntegrationMixinPluginBas
 		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.sg.SGAnimatedGunItemMixin", "scguns");
 		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.sg.SGGunModifierHelperMixin", "scguns");
 		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.sg.SGProjectileEntityMixin", "scguns");
+
+		//ironsartifice
+		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.ironsartifice.IronsArtificeFireDelayStateMixin", "irons_artifice");
+		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.ironsartifice.IronsArtificeGunplayManagerMixin", "irons_artifice");
+		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.ironsartifice.IronsArtificeRecoilManagerMixin", "irons_artifice");
+		registerIntegrationMixin("com.namefix.deadeye.forge.mixin.integration.ironsartifice.IronsArtificeRecoilStateMixin", "irons_artifice");
 	}
 }

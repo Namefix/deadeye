@@ -189,8 +189,8 @@ dependencies {
     modLocalRuntime simpleBedrockModelPatchedRuntimeFiles
 
     // Iron's Arms 'n Artifice
-    modImplementation "curse.maven:irons-artifice-1650193:9093096"
-    modImplementation "curse.maven:irons-lib-1492763:8973642"
+    modImplementation "curse.maven:irons-artifice-1650193:9618954"
+    modImplementation "curse.maven:irons-lib-1492763:10346678"
     modLocalRuntime "dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0"
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive false }
